@@ -1,453 +1,273 @@
 let map;
-let visibleCount = 10;
+let userLocation = { lat: 17.3850, lng: 78.4867 }; // default: Hyderabad
+let userMarker = null;
+let markers = {};
+let favorites = JSON.parse(localStorage.getItem("favorites") || "[]");
 
-function initMap() {
+const IMG = {
+    biryani: "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=400",
+    pizza: "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=400",
+    burger: "https://images.unsplash.com/photo-1550547660-d9450f859349?w=400",
+    coffee: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=400",
+    cafe: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=400",
+    indian: "https://images.unsplash.com/photo-1585937421612-70a008356fbe?w=400",
+    south: "https://images.unsplash.com/photo-1610192244261-3f33de3f55e4?w=400",
+    chinese: "https://images.unsplash.com/photo-1563245372-f21724e3856d?w=400",
+    dessert: "https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=400",
+    snacks: "https://images.unsplash.com/photo-1601050690597-df0568f70950?w=400",
+    bbq: "https://images.unsplash.com/photo-1600891964599-f61ba0e24092?w=400",
+    sandwich: "https://images.unsplash.com/photo-1553530666-ba11a7da3888?w=400",
+    default: "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400"
+};
 
-    // Default location (if GPS fails)
-    const defaultLocation = { lat: 17.3850, lng: 78.4867 };
+// r(name, rating, area, popular dishes, image category, lat, lng)
+// lat/lng = null for chains with many outlets (use the "Find nearby" button instead)
+const r = (name, rating, location, dishes, cat, lat = null, lng = null) =>
+    ({ name, rating, location, dishes, image: IMG[cat] || IMG.default, lat, lng });
 
-    map = new google.maps.Map(document.getElementById("map"), {
-        center: defaultLocation,
-        zoom: 14
-    });
+// 50 famous restaurants. Coordinates are approximate. Ratings are sample values - edit as you like.
+const RESTAURANTS = [
+    // Famous Hyderabad places (shown on the map)
+    r("Paradise Biryani", 4.5, "Secunderabad", ["Chicken Biryani", "Mutton Biryani", "Kebab"], "biryani", 17.4417, 78.4873),
+    r("Bawarchi", 4.3, "RTC X Roads", ["Biryani", "Tandoori", "Chicken Fry"], "biryani", 17.4062, 78.4966),
+    r("Shah Ghouse Cafe", 4.2, "Tolichowki", ["Haleem", "Biryani", "Paya"], "biryani", 17.4010, 78.4130),
+    r("Cafe Bahar", 4.2, "Basheerbagh", ["Biryani", "Haleem", "Kebab"], "biryani", 17.3993, 78.4745),
+    r("Pista House", 4.3, "Shalibanda", ["Haleem", "Dry Fruit Sweets", "Biryani"], "indian", 17.3563, 78.4743),
+    r("Hotel Shadab", 4.2, "Charminar", ["Biryani", "Nihari", "Kebab"], "biryani", 17.3603, 78.4738),
+    r("Nimrah Cafe", 4.4, "Charminar", ["Irani Chai", "Osmania Biscuits", "Bun Maska"], "cafe", 17.3615, 78.4745),
+    r("Karachi Bakery", 4.4, "Moazzam Jahi Market", ["Fruit Biscuits", "Cakes", "Cookies"], "dessert", 17.3866, 78.4745),
+    r("Minerva Coffee Shop", 4.3, "Himayatnagar", ["Dosa", "Filter Coffee", "Meals"], "south", 17.4025, 78.4828),
+    r("Rameshwaram Cafe", 4.5, "Madhapur", ["Ghee Podi Idli", "Dosa", "Filter Coffee"], "south", 17.4435, 78.3912),
+    r("Chutneys", 4.3, "Banjara Hills", ["Idli", "Dosa", "Pesarattu"], "south", 17.4126, 78.4482),
+    r("Ohri's", 4.2, "Banjara Hills", ["North Indian", "Chinese", "Buffet"], "indian", 17.4150, 78.4500),
+    r("Santosh Dhaba", 4.2, "Jubilee Hills", ["Roti", "Dal", "Paneer"], "indian", 17.4313, 78.4119),
+    r("Taj Mahal Hotel", 4.1, "Abids", ["Meals", "Biryani", "Sweets"], "indian", 17.3921, 78.4741),
+    r("Ram Ki Bandi", 4.4, "Nampally", ["Dosa", "Idli", "Vada"], "south", 17.3925, 78.4690),
+    r("Eat Street", 4.1, "Necklace Road", ["Street Food", "Burgers", "Chaat"], "burger", 17.4155, 78.4640),
+    r("Almond House", 4.3, "Abids", ["Sweets", "Mithai", "Snacks"], "dessert", 17.3925, 78.4755),
+    r("Barbeque Nation", 4.5, "Jubilee Hills", ["BBQ", "Grill", "Buffet"], "bbq", 17.4325, 78.4075),
 
-    // Try getting user location
-    navigator.geolocation.getCurrentPosition((pos) => {
-
-        const userLocation = {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude
-        };
-
-        map.setCenter(userLocation);
-
-        new google.maps.Marker({
-            position: userLocation,
-            map: map,
-            title: "You are here"
-        });
-
-        findRestaurants();
-
-    }, () => {
-        // If location denied → still show data
-        findRestaurants();
-    });
-}
-
-
-// 🔥 DUMMY RESTAURANTS (NO BILLING)
-function findRestaurants() {
-
-    const restaurants = [
-        { name: "Paradise Biryani", rating: 4.5, location: "Hyderabad" },
-        { name: "Domino's Pizza", rating: 4.3, location: "Nearby" },
-        { name: "KFC", rating: 4.2, location: "City Center" }
-    ];
-
-    let html = "";
-
-    restaurants.slice(0, visibleCount).forEach(place => {
-        html += `
-            <div class="card">
-                <h3>${r.name}</h3>
-                <p>⭐ ${r.rating}</p>
-                <p>📍 ${r.location}</p>
-            </div>
-        `;
-    });
-
-    document.getElementById("list").innerHTML = html;
-}
-function findRestaurants() {
-    const restaurants = [
-    { name: "Paradise Biryani", rating: 4.6, location: "Hyderabad",
-      image: "https://biriyanizone.com/images/763x848_img1.png",
-      dishes: ["Chicken Biryani","Mutton Biryani","Kebab"] },
-
-    { name: "Domino's Pizza", rating: 4.3, location: "Nearby",
-      image: "https://www.shutterstock.com/image-photo/closeup-hand-pulling-hot-pizza-260nw-2627517817.jpg",
-      dishes: ["Pizza","Garlic Bread","Pasta"] },
-
-    { name: "KFC", rating: 4.2, location: "City Center",
-      image: "https://b.zmtcdn.com/data/pictures/chains/5/67755/24697b617bb8aaf5b1c7df9a7074a662.jpg?fit=around|960:500&crop=960:500;*,*",
-      dishes: ["Fried Chicken","Burger","Wings"] },
-
-    { name: "South Indian Tiffins", rating: 4.5, location: "Near You",
-      image: "https://images.unsplash.com/photo-1610192244261-3f33de3f55e4?w=400",
-      dishes: ["Dosa","Idli","Vada"] },
-
-    { name: "Pizza Hut", rating: 4.1, location: "Downtown",
-      image: "https://images.unsplash.com/photo-1594007654729-407eedc4be65?w=400",
-      dishes: ["Pizza","Pasta","Fries"] },
-
-    { name: "Burger King", rating: 4.0, location: "Mall Road",
-      image: "https://images.unsplash.com/photo-1550547660-d9450f859349?w=400",
-      dishes: ["Burger","Fries","Shake"] },
-
-    { name: "Subway", rating: 4.2, location: "Main Street",
-      image: "https://mma.prnewswire.com/media/2769047/Subway_Fresh_Fit.jpg?w=2700",
-      dishes: ["Sandwich","Wrap","Salad"] },
-
-    { name: "Barbeque Nation", rating: 4.5, location: "City Mall",
-      image: "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/12/53/01/e6/photo0jpg.jpg?w=500&h=-1&s=1",
-      dishes: ["BBQ","Grill","Buffet"] },
-
-    { name: "Biryani House", rating: 4.4, location: "Old City",
-      image: "https://media-assets.swiggy.com/swiggy/image/upload/fl_lossy,f_auto,q_auto/FOOD_CATALOG/IMAGES/CMS/2025/2/10/4572f57e-d3ab-4f9a-9414-a3495d983a24_c7b55021-0849-4a50-b137-7ec35f97c964.jpg",
-      dishes: ["Biryani","Kebab","Rice"] },
-
-    { name: "Chai Point", rating: 4.3, location: "Near College",
-      image: "https://images.unsplash.com/photo-1511920170033-f8396924c348?w=400",
-      dishes: ["Tea","Snacks","Sandwich"] },
-
-    { name: "Cafe Coffee Day", rating: 4.1, location: "Highway",
-      image: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=400",
-      dishes: ["Coffee","Cake","Sandwich"] },
-
-    { name: "Starbucks", rating: 4.6, location: "City Center",
-      image: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=400",
-      dishes: ["Coffee","Latte","Dessert"] },
-
-    { name: "McDonald's", rating: 4.3, location: "Main Road",
-      image: "https://images.unsplash.com/photo-1550547660-d9450f859349?w=400",
-      dishes: ["Burger","Fries","Coke"] },
-
-    { name: "Haldiram's", rating: 4.4, location: "Market",
-      image: "https://images.unsplash.com/photo-1601050690597-df0568f70950?w=400",
-      dishes: ["Chaat","Snacks","Sweets"] },
-
-    { name: "Punjabi Dhaba", rating: 4.5, location: "Highway",
-      image: "https://images.unsplash.com/photo-1600891964599-f61ba0e24092?w=400",
-      dishes: ["Roti","Dal","Paneer"] },
-        { name: "Andhra Spice", rating: 4.3, location: "Bus Stand",
-      image: "https://nandhini.com/wp-content/uploads/2025/07/Zomato-Thumbnail-Image-e1756451871528.webp",
-      dishes: ["Andhra Meals","Spicy Chicken","Rice"] },
-
-    { name: "Udupi Cafe", rating: 4.4, location: "Temple Road",
-      image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSpvBlL03NVg7R3luyf9AW2Sbb33_jqQHwocA&s",
-      dishes: ["Dosa","Idli","Meals"] },
-
-    { name: "Ice Cream World", rating: 4.2, location: "Mall",
-      image: "https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=400",
-      dishes: ["Ice Cream","Shake","Dessert"] },
-
-    { name: "Juice Junction", rating: 4.1, location: "Park Area",
-      image: "https://images.unsplash.com/photo-1553530666-ba11a7da3888?w=400",
-      dishes: ["Juice","Smoothie","Fruit Bowl"] },
-
-    { name: "Roll Express", rating: 4.3, location: "Street",
-      image: "https://images.unsplash.com/photo-1600891964092-4316c288032e?w=400",
-      dishes: ["Roll","Wrap","Snacks"] },
-
-    { name: "Chinese Corner", rating: 4.4, location: "Food Court",
-      image: "https://dineout-media-assets.swiggy.com/swiggy/image/upload/fl_lossy,f_auto,q_auto,w_600,h_468/v1685091685/9042084443975a6aafe805320f85807c.webp",
-      dishes: ["Noodles","Manchurian","Fried Rice"] },
-
-    { name: "Arabian Grill", rating: 4.5, location: "Downtown",
-      image: "https://i.pinimg.com/474x/2d/c9/1f/2dc91f7b2ecba3d6a287298b4e4ed26b.jpg",
-      dishes: ["Shawarma","Grill","Kebab"] },
-
-    { name: "Tandoori Hub", rating: 4.3, location: "Main Road",
-      image: "https://images.unsplash.com/photo-1600891964599-f61ba0e24092?w=400",
-      dishes: ["Tandoori","Naan","Chicken"] },
-
-    { name: "Veg Meals Center", rating: 4.2, location: "Temple Area",
-      image: "https://images.unsplash.com/photo-1601050690597-df0568f70950?w=400",
-      dishes: ["Veg Meals","Paneer","Rice"] },
-
-    { name: "Fast Food Plaza", rating: 4.1, location: "Station Road",
-      image: "https://images.unsplash.com/photo-1550547660-d9450f859349?w=400",
-      dishes: ["Burger","Pizza","Fries"] },
-
-    { name: "Spice Villa", rating: 4.4, location: "City Center",
-      image: "https://images.unsplash.com/photo-1600891964599-f61ba0e24092?w=400",
-      dishes: ["Curry","Rice","Biryani"] },
-
-    { name: "Royal Dine", rating: 4.5, location: "Downtown",
-      image: "https://curlytales.com/wp-content/uploads/2023/02/Diner-JH.jpg",
-      dishes: ["Buffet","Grill","Dessert"] },
-
-    { name: "Snack Point", rating: 4.0, location: "Street",
-      image: "https://images.unsplash.com/photo-1553530666-ba11a7da3888?w=400",
-      dishes: ["Snacks","Tea","Coffee"] },
-
-    { name: "Healthy Bowl", rating: 4.3, location: "Park",
-      image: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400",
-      dishes: ["Salad","Healthy Food","Juice"] },
-
-    { name: "Desi Kitchen", rating: 4.4, location: "Village Road",
-      image: "https://images.unsplash.com/photo-1600891964599-f61ba0e24092?w=400",
-      dishes: ["Roti","Dal","Sabzi"] }
-
+    // Famous chains (outlets all over the city)
+    r("Behrouz Biryani", 4.2, "Multiple outlets", ["Royal Biryani", "Kebab", "Phirni"], "biryani"),
+    r("Biryani By Kilo", 4.1, "Multiple outlets", ["Handi Biryani", "Kebab", "Raita"], "biryani"),
+    r("Domino's Pizza", 4.3, "Multiple outlets", ["Pizza", "Garlic Bread", "Pasta"], "pizza"),
+    r("KFC", 4.2, "Multiple outlets", ["Fried Chicken", "Burger", "Wings"], "burger"),
+    r("Pizza Hut", 4.1, "Multiple outlets", ["Pizza", "Pasta", "Fries"], "pizza"),
+    r("Burger King", 4.0, "Multiple outlets", ["Whopper", "Fries", "Shake"], "burger"),
+    r("McDonald's", 4.3, "Multiple outlets", ["Burger", "Fries", "McFlurry"], "burger"),
+    r("Subway", 4.2, "Multiple outlets", ["Sandwich", "Wrap", "Salad"], "sandwich"),
+    r("Starbucks", 4.6, "Multiple outlets", ["Coffee", "Latte", "Dessert"], "cafe"),
+    r("Cafe Coffee Day", 4.1, "Multiple outlets", ["Coffee", "Cake", "Sandwich"], "coffee"),
+    r("Barista", 4.0, "Multiple outlets", ["Coffee", "Snacks", "Cold Brew"], "coffee"),
+    r("Haldiram's", 4.4, "Multiple outlets", ["Chaat", "Snacks", "Sweets"], "snacks"),
+    r("Bikanervala", 4.2, "Multiple outlets", ["Chaat", "Sweets", "Thali"], "snacks"),
+    r("Taco Bell", 4.1, "Multiple outlets", ["Tacos", "Burrito", "Nachos"], "burger"),
+    r("Wow! Momo", 4.0, "Multiple outlets", ["Momos", "Thukpa", "Wraps"], "chinese"),
+    r("Baskin Robbins", 4.3, "Multiple outlets", ["Ice Cream", "Sundae", "Shake"], "dessert"),
+    r("Theobroma", 4.5, "Multiple outlets", ["Brownie", "Cakes", "Cookies"], "dessert"),
+    r("Chaayos", 4.2, "Multiple outlets", ["Masala Chai", "Snacks", "Sandwich"], "coffee"),
+    r("Sagar Ratna", 4.2, "Multiple outlets", ["Dosa", "Idli", "Thali"], "south"),
+    r("Saravana Bhavan", 4.3, "Multiple outlets", ["Meals", "Dosa", "Filter Coffee"], "south"),
+    r("A2B Adyar Ananda Bhavan", 4.2, "Multiple outlets", ["Meals", "Sweets", "Snacks"], "south"),
+    r("Mainland China", 4.3, "Multiple outlets", ["Noodles", "Dimsum", "Manchurian"], "chinese"),
+    r("Social", 4.3, "Multiple outlets", ["Pizza", "Cocktails", "Nachos"], "pizza"),
+    r("Hard Rock Cafe", 4.2, "Multiple outlets", ["Burgers", "Nachos", "Steaks"], "burger"),
+    r("La Pino'z Pizza", 4.0, "Multiple outlets", ["Pizza", "Garlic Bread", "Pasta"], "pizza"),
+    r("Mad Over Donuts", 4.0, "Multiple outlets", ["Donuts", "Coffee", "Shakes"], "dessert"),
+    r("Faasos", 4.0, "Multiple outlets", ["Wraps", "Rolls", "Biryani"], "sandwich"),
+    r("Chai Point", 4.1, "Multiple outlets", ["Tea", "Snacks", "Sandwich"], "coffee"),
+    r("Sweet Truth", 4.4, "Multiple outlets", ["Cakes", "Brownies", "Desserts"], "dessert"),
+    r("Keventers", 4.2, "Multiple outlets", ["Milkshakes", "Ice Cream", "Sundae"], "dessert"),
+    r("Cream Stone", 4.2, "Multiple outlets", ["Ice Cream", "Sundae", "Waffles"], "dessert"),
+    r("Naturals Ice Cream", 4.5, "Multiple outlets", ["Tender Coconut", "Mango", "Sitaphal"], "dessert")
 ];
-    let html = "";
 
-    restaurants.forEach(place => {
-        html += `
-            <div class="card">
-                <img loading="lazy" src="${place.image}" 
-     onerror="this.src='https://via.placeholder.com/400x300?text=Food'">
-                <div class="card-content">
-                    <h3>${place.name}</h3>
-                    <p>⭐ ${place.rating}</p>
-                    <p>📍 ${place.location}</p>
+/* ---------- SAFETY ---------- */
+function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+}
 
-                    <p><b>Popular:</b> ${place.dishes.join(", ")}</p>
+function setStatus(msg) {
+    const el = document.getElementById("status");
+    if (el) el.textContent = msg;
+}
 
-                    <button class="zomato" onclick="openZomato('${place.name}')">
-                        Order on Zomato
-                    </button>
+/* ---------- MAP (Leaflet + OpenStreetMap, no API key) ---------- */
+function initMap() {
+    map = L.map("map").setView([userLocation.lat, userLocation.lng], 12);
 
-                    <button class="swiggy" onclick="openSwiggy('${place.name}')">
-                        Order on Swiggy
-                    </button>
-                </div>
-            </div>
-        `;
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    // restaurant markers
+    RESTAURANTS.forEach((p, i) => {
+        if (p.lat === null) return;
+        markers[i] = L.marker([p.lat, p.lng]).addTo(map)
+            .bindPopup(`<b>${esc(p.name)}</b><br>${esc(p.location)}`);
     });
 
-    document.getElementById("list").innerHTML = html + `
-    <div style="text-align:center; margin:20px;">
-        <button onclick="loadMore()">Load More</button>
-    </div>
-`;
-}
-function openZomato(name) {
-    const query = encodeURIComponent(name);
-    window.open(`https://www.zomato.com/search?q=${query}`, "_blank");
-}
+    render();
 
-function openSwiggy(name) {
-    const query = encodeURIComponent(name);
-    window.open(`https://www.swiggy.com/search?query=${query}`, "_blank");
-}
-function loadMore() {
-    visibleCount += 10;
-    findRestaurants();
-}
-function getStars(rating) {
-    let stars = "";
-    let full = Math.floor(rating);
-
-    for (let i = 0; i < full; i++) {
-        stars += "⭐";
-    }
-
-    return stars;
-}
-function searchRestaurants() {
-    const input = document.getElementById("searchInput").value.toLowerCase();
-    const cards = document.getElementsByClassName("card");
-
-    for (let i = 0; i < cards.length; i++) {
-        const text = cards[i].innerText.toLowerCase();
-
-        if (text.includes(input)) {
-            cards[i].style.display = "block";
-        } else {
-            cards[i].style.display = "none";
-        }
-    }
-}
-function toggleDark() {
-    document.body.classList.toggle("dark");
-}
-const text = ["Find best food near you 🍕", "Order instantly 🚀", "Hot deals today 🔥"];
-let index = 0;
-let charIndex = 0;
-
-function typeEffect() {
-
-    if (charIndex < text[index].length) {
-        document.getElementById("typing").innerHTML += text[index].charAt(charIndex);
-        charIndex++;
-        setTimeout(typeEffect, 50);
-    } else {
-        setTimeout(eraseEffect, 1500);
-    }
-}
-
-function eraseEffect() {
-
-    if (charIndex > 0) {
-        document.getElementById("typing").innerHTML =
-            text[index].substring(0, charIndex - 1);
-        charIndex--;
-        setTimeout(eraseEffect, 30);
-    } else {
-        index = (index + 1) % text.length;
-        setTimeout(typeEffect, 500);
-    }
-}
-window.addEventListener("load", () => {
-
-    const note = document.getElementById("thankNote");
-
-    if (!note) {
-        console.log("Thank note not found");
+    if (!navigator.geolocation) {
+        setStatus("Showing 50 famous restaurants.");
         return;
     }
 
-    // show
-    setTimeout(() => {
-        note.classList.add("show");
-    }, 1000);
-
-    // hide
-    setTimeout(() => {
-        note.classList.remove("show");
-    }, 6000);
-});
-function showRecommendations(restaurants) {
-
-    // pick top rated
-    const recommended = restaurants
-        .filter(r => r.rating >= 4.4)
-        .slice(0, 4);
-
-    let html = "";
-
-    recommended.forEach(r => {
-        html += `
-            <div class="card">
-                <img src="${r.image}">
-                <div class="card-content">
-                    <h3>${r.name}</h3>
-                    <p>⭐ ${r.rating}</p>
-                    <p>🔥 Popular choice</p>
-                </div>
-            </div>
-        `;
-    });
-
-    document.getElementById("recommendations").innerHTML = html;
+    navigator.geolocation.getCurrentPosition(
+        pos => {
+            userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            userMarker = L.circleMarker([userLocation.lat, userLocation.lng], {
+                radius: 9, color: "#fff", weight: 3, fillColor: "#1a73e8", fillOpacity: 1
+            }).addTo(map).bindPopup("📍 You are here");
+            map.setView([userLocation.lat, userLocation.lng], 13);
+            setStatus("Showing 50 famous restaurants. Blue dot = your location.");
+            render();
+        },
+        () => setStatus("Showing 50 famous restaurants (location not shared)."),
+        { timeout: 10000 }
+    );
 }
-// open/close
+
+function distanceKm(lat1, lon1, lat2, lon2) {
+    const R = 6371, rad = Math.PI / 180;
+    const dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+    const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/* ---------- RENDER ---------- */
+function render() {
+    const q = document.getElementById("searchInput").value.toLowerCase().trim();
+
+    const html = RESTAURANTS.map((p, i) => ({ p, i }))
+        .filter(({ p }) => !q || (p.name + " " + p.location + " " + p.dishes.join(" ")).toLowerCase().includes(q))
+        .map(({ p, i }) => {
+            const isFav = favorites.includes(p.name);
+            const dist = p.lat !== null
+                ? `<p>📏 ${distanceKm(userLocation.lat, userLocation.lng, p.lat, p.lng).toFixed(1)} km from you</p>` : "";
+            return `
+            <div class="card" onclick="focusOnMap(${i})">
+                <img loading="lazy" src="${esc(p.image)}" alt="${esc(p.name)}"
+                     onerror="this.onerror=null;this.src='${IMG.default}'">
+                <span class="fav" onclick="event.stopPropagation(); toggleFavorite(${i})">${isFav ? "❤️" : "🤍"}</span>
+                <div class="card-content">
+                    <h3>${esc(p.name)}</h3>
+                    <p>⭐ ${p.rating}</p>
+                    <p>📍 ${esc(p.location)}</p>
+                    ${dist}
+                    <p><b>Popular:</b> ${esc(p.dishes.join(", "))}</p>
+                    <button class="dir" onclick="event.stopPropagation(); findNearby(${i})">Find nearby</button>
+                    <button class="zomato" onclick="event.stopPropagation(); openZomato(${i})">Zomato</button>
+                    <button class="swiggy" onclick="event.stopPropagation(); openSwiggy(${i})">Swiggy</button>
+                </div>
+            </div>`;
+        }).join("");
+
+    document.getElementById("list").innerHTML = html || "<p style='color:white'>No restaurants found.</p>";
+    document.getElementById("loadMoreWrap").innerHTML = "";
+    showFavorites();
+}
+
+function searchRestaurants() {
+    render();
+}
+
+function focusOnMap(i) {
+    if (markers[i]) {
+        map.setView([RESTAURANTS[i].lat, RESTAURANTS[i].lng], 16);
+        markers[i].openPopup();
+        document.getElementById("map").scrollIntoView({ behavior: "smooth" });
+    }
+}
+
+/* ---------- ACTIONS ---------- */
+function findNearby(i) {
+    const q = encodeURIComponent(RESTAURANTS[i].name + " restaurant near me");
+    window.open(`https://www.google.com/maps/search/?api=1&query=${q}`, "_blank");
+}
+function openZomato(i) {
+    window.open(`https://www.zomato.com/search?q=${encodeURIComponent(RESTAURANTS[i].name)}`, "_blank");
+}
+function openSwiggy(i) {
+    window.open(`https://www.swiggy.com/search?query=${encodeURIComponent(RESTAURANTS[i].name)}`, "_blank");
+}
+
+/* ---------- FAVORITES ---------- */
+function toggleFavorite(i) {
+    const name = RESTAURANTS[i].name;
+    favorites = favorites.includes(name) ? favorites.filter(f => f !== name) : [...favorites, name];
+    localStorage.setItem("favorites", JSON.stringify(favorites));
+    render();
+}
+function showFavorites() {
+    const el = document.getElementById("favorites");
+    if (el) el.textContent = favorites.length ? "❤️ Favorites: " + favorites.join(", ") : "";
+}
+
+/* ---------- DARK MODE ---------- */
+function toggleDark() {
+    document.body.classList.toggle("dark");
+}
+
+/* ---------- CHATBOT ---------- */
 function toggleChat() {
     const box = document.getElementById("chatBox");
     box.style.display = box.style.display === "flex" ? "none" : "flex";
 }
-
-// enter key
 function handleChat(e) {
-    if (e.key === "Enter") {
-        sendMessage();
-    }
+    if (e.key === "Enter") sendMessage();
 }
-
 function sendMessage() {
-
     const input = document.getElementById("chatInput");
     const msg = input.value.trim();
-
     if (!msg) return;
-
     addMessage("You", msg);
-
     input.value = "";
-
-    const reply = getBotReply(msg);
-    addMessage("Bot", reply);
+    setTimeout(() => addMessage("Bot", getBotReply(msg)), 400);
 }
-function startVoice() {
-    const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
-
-    recognition.start();
-
-    recognition.onresult = function(event) {
-        const text = event.results[0][0].transcript;
-        document.getElementById("chatInput").value = text;
-        sendMessage();
-    };
-}
-setTimeout(() => {
-    addMessage("Bot", reply);
-}, 500);
-
-// add message
 function addMessage(sender, text) {
     const box = document.getElementById("chatMessages");
-
     const div = document.createElement("div");
-    div.innerHTML = `<b>${sender}:</b> ${text}`;
-
+    const b = document.createElement("b");
+    b.textContent = sender + ": ";
+    div.appendChild(b);
+    div.appendChild(document.createTextNode(text));
     box.appendChild(div);
     box.scrollTop = box.scrollHeight;
 }
-
 function getBotReply(msg) {
-
     msg = msg.toLowerCase();
 
-    // greetings
-    if (msg.includes("hello") || msg.includes("hi"))
-        return "👋 Hello Foodiee! What are you craving today?";
-
-    // food types
-    if (msg.includes("biryani"))
-        return "🔥 Try Paradise Biryani — top rated near you!";
-
-    if (msg.includes("pizza"))
-        return "🍕 Domino’s & Pizza Hut are great choices!";
-
-    if (msg.includes("burger"))
-        return "🍔 Try KFC or Burger King!";
-
-    if (msg.includes("veg"))
-        return "🥗 South Indian Tiffins is perfect for veg lovers!";
-
-    if (msg.includes("cheap") || msg.includes("budget"))
-        return "💰 Try local tiffin centers — tasty & affordable!";
-
-    if (msg.includes("best"))
-        return "⭐ Check the Recommended section above!";
-
-    if (msg.includes("location"))
-        return "📍 I use your map to find nearby restaurants!";
-
-    if (msg.includes("dessert") || msg.includes("sweet"))
-        return "🍰 Try cafes like Starbucks or CCD!";
-
-    // fallback
-    return "🤖 I suggest checking nearby restaurants above 👆";
-}
-let favorites = [];
-
-function toggleFavorite(name) {
-    if (favorites.includes(name)) {
-        favorites = favorites.filter(f => f !== name);
-    } else {
-        favorites.push(name);
+    if (/\b(hi|hello|hey)\b/.test(msg)) return "👋 Hello Foodie! What are you craving today?";
+    if (msg.includes("best") || msg.includes("top")) {
+        const top = [...RESTAURANTS].sort((a, b) => b.rating - a.rating).slice(0, 3).map(p => p.name).join(", ");
+        return "⭐ Top rated: " + top;
     }
+    if (msg.includes("cheap") || msg.includes("budget")) return "💰 Try Ram Ki Bandi, Minerva or Sagar Ratna — tasty & affordable!";
+    if (msg.includes("location")) return "📍 Allow location access and the blue dot shows where you are.";
 
-    localStorage.setItem("favorites", JSON.stringify(favorites));
-    showFavorites();
+    // match a dish or restaurant name
+    const words = msg.split(/\s+/).filter(w => w.length > 2);
+    const matches = RESTAURANTS.filter(p => {
+        const text = (p.name + " " + p.dishes.join(" ")).toLowerCase();
+        return words.some(w => text.includes(w));
+    }).slice(0, 3).map(p => p.name);
+
+    if (matches.length) return "🍽 You could try: " + matches.join(", ");
+    return "🤖 Try asking about biryani, pizza, burgers, coffee or desserts!";
 }
-window.onload = () => {
-    const saved = localStorage.getItem("favorites");
-    if (saved) favorites = JSON.parse(saved);
-    showFavorites();
-};function showFavorites() {
-    const favDiv = document.getElementById("favorites");
 
-    if (!favDiv) return;
-
-    favDiv.innerHTML = favorites.length
-        ? "❤️ Favorites: " + favorites.join(", ")
-        : "No favorites yet";
-}
-function showRecommendations(restaurants) {
-
-    const sorted = restaurants.sort((a, b) => b.rating - a.rating);
-
-    let recommended = sorted.slice(0, 4);
-
-    if (clickedFoods.length > 0) {
-        recommended = restaurants.filter(r =>
-            clickedFoods.some(c => r.name.includes(c))
-        );
+/* ---------- START ---------- */
+window.addEventListener("load", () => {
+    initMap();
+    const note = document.getElementById("thankNote");
+    if (note) {
+        setTimeout(() => note.classList.add("show"), 1000);
+        setTimeout(() => note.classList.remove("show"), 6000);
     }
-
-    renderRecommendations(recommended);
-}
+});
